@@ -829,11 +829,161 @@
     function saveTripToStorage(silent = false) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state.trip));
-        if (!silent) showToast('已儲存至本機草稿');
+        if (!silent) showToast(cloud.key ? '已儲存，正在同步給大家' : '已儲存至本機草稿');
       } catch (err) {
         showToast('本機儲存空間不足');
       }
+      scheduleCloudPush();
     }
+
+    // -------------------------------------------------------------------------
+    // 雲端同步（Google 試算表，程式在 apps-script/kyoto-sync.gs）
+    // 密碼不放在網頁原始碼：同步連結是「網址#k=密碼」，打開過一次就記在這台裝置。
+    // 每次儲存 1.5 秒後上傳；每 30 秒和切回網頁時抓最新版。
+    // 別人先改過時，雲端會拒絕這次上傳並回傳最新版，畫面改成最新版並提示重改。
+    // -------------------------------------------------------------------------
+    const SYNC_URL = 'https://script.google.com/macros/s/AKfycbz_S4niPkZUB5Uga80Z7mGAPiA4kkJvfHpUYjdXDauqMSY6AFgVu-z7NEXlUAmUAajc2Q/exec';
+    const SYNC_KEY_STORAGE = 'kyoto_sync_key';
+    const SYNC_REV_STORAGE = 'kyoto_sync_rev';
+    const SYNC_DIRTY_STORAGE = 'kyoto_sync_dirty';
+
+    const cloud = {
+      key: '',
+      rev: Number(safeGet(SYNC_REV_STORAGE)) || 0,
+      dirty: safeGet(SYNC_DIRTY_STORAGE) === '1', // 有還沒上傳成功的修改
+      busy: false,
+      status: '',
+      lastSync: 0,
+    };
+
+    function safeGet(k) {
+      try { return localStorage.getItem(k); } catch { return null; }
+    }
+    function safeSet(k, v) {
+      try { localStorage.setItem(k, v); } catch {}
+    }
+
+    (function initCloudKey() {
+      const m = location.hash.match(/k=([A-Za-z0-9]+)/);
+      if (m) safeSet(SYNC_KEY_STORAGE, m[1]);
+      cloud.key = SYNC_URL ? m?.[1] || safeGet(SYNC_KEY_STORAGE) || '' : '';
+      cloud.status = !SYNC_URL ? '雲端同步尚未設定' : cloud.key ? '連線中…' : '只存在這台裝置（請用同步連結打開）';
+    })();
+
+    function setCloudStatus(msg) {
+      cloud.status = msg;
+      if (state.toolboxOpen) render();
+    }
+
+    function markDirty(v) {
+      cloud.dirty = v;
+      safeSet(SYNC_DIRTY_STORAGE, v ? '1' : '');
+    }
+
+    function scheduleCloudPush() {
+      if (!cloud.key) return;
+      markDirty(true);
+      clearTimeout(window.__pushTimer);
+      window.__pushTimer = setTimeout(cloudPush, 1500);
+    }
+
+    function applyCloud(res) {
+      cloud.rev = res.rev;
+      safeSet(SYNC_REV_STORAGE, String(res.rev));
+      cloud.lastSync = Date.now();
+      setCloudStatus('☁️ 已同步 ' + new Date().toTimeString().slice(0, 5));
+    }
+
+    // 把雲端行程套到畫面；正在編輯視窗時先不換，避免打到一半的字被蓋掉
+    function adoptCloudTrip(trip) {
+      if (state.modal) {
+        window.__pendingCloudTrip = trip;
+        return;
+      }
+      window.__pendingCloudTrip = null;
+      if (JSON.stringify(trip) === JSON.stringify(state.trip)) return;
+      state.trip = trip;
+      state.history = [];
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(trip)); } catch {}
+      if (!state.trip.days.some((d) => d.date === state.selectedDate)) state.selectedDate = state.trip.days[0]?.date;
+      render();
+    }
+
+    async function cloudCall(body) {
+      const res = body
+        ? await fetch(SYNC_URL, { method: 'POST', body: JSON.stringify({ k: cloud.key, ...body }) })
+        : await fetch(SYNC_URL + '?k=' + encodeURIComponent(cloud.key));
+      return res.json();
+    }
+
+    async function cloudPush() {
+      if (!cloud.key || !cloud.dirty) return;
+      if (cloud.busy) {
+        window.__pushTimer = setTimeout(cloudPush, 1500);
+        return;
+      }
+      cloud.busy = true;
+      setCloudStatus('上傳中…');
+      try {
+        const res = await cloudCall({ base: cloud.rev, trip: state.trip });
+        if (res.ok) {
+          markDirty(false);
+          applyCloud(res);
+        } else if (res.err === 'conflict') {
+          markDirty(false);
+          applyCloud(res);
+          if (res.trip) adoptCloudTrip(res.trip);
+          showToast('其他人剛改過行程，已換成最新版，你剛才的修改請再做一次');
+        } else {
+          setCloudStatus(res.err === 'key' ? '同步密碼不對，請重新用同步連結打開' : '同步失敗：' + res.err);
+        }
+      } catch {
+        setCloudStatus('⚠️ 沒有網路，修改先存在這台裝置，連上後會自動上傳');
+      } finally {
+        cloud.busy = false;
+      }
+    }
+
+    async function cloudPull() {
+      if (!cloud.key || cloud.busy) return;
+      if (cloud.dirty) return cloudPush();
+      cloud.busy = true;
+      try {
+        const res = await cloudCall();
+        if (!res.ok) {
+          setCloudStatus(res.err === 'key' ? '同步密碼不對，請重新用同步連結打開' : '同步失敗：' + res.err);
+        } else if (!res.trip) {
+          // 雲端還是空的：把這台的行程放上去當第一版
+          cloud.busy = false;
+          markDirty(true);
+          await cloudPush();
+          return;
+        } else {
+          const changed = res.rev !== cloud.rev;
+          applyCloud(res);
+          if (changed || window.__pendingCloudTrip) adoptCloudTrip(res.trip);
+        }
+      } catch {
+        setCloudStatus('⚠️ 暫時連不到雲端，30 秒後再試');
+      } finally {
+        cloud.busy = false;
+      }
+    }
+
+    function copySyncLink() {
+      const link = location.href.split('#')[0] + '#k=' + cloud.key;
+      navigator.clipboard?.writeText(link).then(
+        () => showToast('已複製同步連結，傳給同行的人打開就能一起改'),
+        () => prompt('複製這個同步連結：', link)
+      );
+    }
+
+    setInterval(() => {
+      if (document.visibilityState === 'visible') cloudPull();
+    }, 30000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') cloudPull();
+    });
 
     function pushHistory() {
       state.history.push(JSON.parse(JSON.stringify(state.trip)));
@@ -2306,11 +2456,13 @@
     }
 
     function resetToDefaultData() {
+      if (cloud.key && !confirm('重設會讓所有人的行程都變回最初的版本，確定嗎？')) return;
       pushHistory();
       state.trip = JSON.parse(JSON.stringify(INITIAL_TRIP_DATA));
       localStorage.removeItem(STORAGE_KEY);
       state.toolboxOpen = false;
       showToast('已重設為最新預設行程資料');
+      scheduleCloudPush();
       render();
     }
 
@@ -2446,11 +2598,19 @@
             state.toolboxOpen
               ? `
             <div class="mb-2.5 w-64 bg-white border-[3px] border-[#3E3A39] rounded-2xl shadow-[4px_4px_0px_#3E3A39] p-2 space-y-1.5 text-xs font-bold">
+              <div class="px-3 py-1.5 rounded-xl bg-[#EAF5E3] text-[11px] font-normal">${escapeHtml(cloud.status)}</div>
+              ${
+                cloud.key
+                  ? `<button type="button" onclick="copySyncLink(); toggleToolbox()" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#FFFCF6]">
+                🔗 複製同步連結（傳給同行的人）
+              </button>`
+                  : ''
+              }
               <button type="button" onclick="openQuickCmdModal()" class="w-full text-left px-3 py-2 rounded-xl bg-[#FDF3D7] hover:bg-[#F6D27A] border border-[#3E3A39]">
                 🪄 一句話快速改行程
               </button>
               <button type="button" onclick="saveTripToStorage(false); toggleToolbox()" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#FFFCF6]">
-                💾 儲存本機草稿
+                💾 ${cloud.key ? '立即儲存並同步' : '儲存本機草稿'}
               </button>
               <button type="button" onclick="exportICS(); toggleToolbox()" class="w-full text-left px-3 py-2 rounded-xl hover:bg-[#FFFCF6]">
                 📆 匯出京都時區行事曆 (.ics)
@@ -2492,6 +2652,7 @@
     // 啟動初始化渲染
     window.addEventListener('DOMContentLoaded', () => {
       render();
+      cloudPull();
     });
   </script>
 </body>
