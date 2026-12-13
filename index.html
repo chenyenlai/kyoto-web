@@ -1068,6 +1068,10 @@
       return `<a href="${url}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="shrink-0 text-xs font-bold px-2 py-0.5 rounded-lg bg-[#3E3A39] text-white">導航 ↗</a>`;
     }
 
+    // 班機欄位格式「09:55 關西 KIX 第1航廈（日本時間）」：拆出時間和地點
+    const flightTime = (s) => (String(s).match(/^\d{1,2}:\d{2}/) || [''])[0];
+    const flightPlace = (s) => String(s).replace(/^\d{1,2}:\d{2}\s*/, '');
+
     function getDayEvents(dateStr) {
       return state.trip.events
         .filter((e) => e.date === dateStr)
@@ -1616,7 +1620,11 @@
                   <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                     <div class="flex flex-wrap items-center gap-1.5">
                       <span class="font-bold text-sm text-[#3E3A39] bg-[#FFFCF6] px-2.5 py-0.5 rounded-lg border-2 border-[#3E3A39]">
-                        ${evt.startTime} · ${formatDuration(evt.durationMinutes)}
+                        ${
+                          evt.flightArr
+                            ? `${evt.startTime} 起飛 → ${escapeHtml(flightTime(evt.flightArr))} 抵達`
+                            : `${evt.startTime} · ${formatDuration(evt.durationMinutes)}`
+                        }
                       </span>
                       <span class="text-xs font-bold px-2.5 py-0.5 rounded-full border border-[#3E3A39]" style="background:${
                         cat.color
@@ -1668,7 +1676,18 @@
 
                   <h3 class="font-bold text-base sm:text-lg text-[#3E3A39] leading-snug">${escapeHtml(evt.title)}</h3>
                   ${
-                    evt.address
+                    evt.flightDep || evt.flightArr
+                      ? `<p class="text-xs sm:text-sm text-[#3E3A39] mt-1 leading-relaxed">${
+                          evt.flightDep ? `🛫 ${escapeHtml(flightPlace(evt.flightDep))}` : ''
+                        }${evt.flightDep && evt.flightArr ? '<br>' : ''}${
+                          evt.flightArr
+                            ? `<a href="${mapSearchUrl(evt)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="text-[#1B5E8C] underline underline-offset-2">🛬 ${escapeHtml(flightPlace(evt.flightArr))} ↗</a>`
+                            : ''
+                        }</p>`
+                      : ''
+                  }
+                  ${
+                    evt.address && !evt.flightArr
                       ? `<a href="${mapSearchUrl(evt)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="block text-xs text-[#1B5E8C] underline underline-offset-2 mt-0.5">📍 ${escapeHtml(evt.address)} ↗</a>`
                       : ''
                   }

@@ -296,15 +296,16 @@
     }
 
     // 「06:30 桃園 TPE…」把開頭的時間加粗
-    const fmtFlight = (s) => esc(s).replace(/^(\d{1,2}:\d{2})/, '<b>$1</b>');
+    // 時間已經在左邊那欄，這裡只留地點：「06:30 桃園 TPE…」→「桃園 TPE…」
+    const fmtFlight = (s) => esc(String(s).replace(/^\d{1,2}:\d{2}\s*/, ''));
 
     function itemHtml(evt) {
       // 班機跨時區：結束時間直接用抵達時間（當地時間）
       const arrTime = (evt.flightArr || '').match(/^\d{1,2}:\d{2}/);
       const end = arrTime ? arrTime[0] : toTime(toMin(evt.startTime) + (Number(evt.durationMinutes) || 0));
       const flight = evt.flightDep || evt.flightArr
-        ? `<div class="flight">${evt.flightDep ? `🛫 起飛 ${fmtFlight(evt.flightDep)}` : ''}${evt.flightDep && evt.flightArr ? '<br>' : ''}${
-            evt.flightArr ? `🛬 抵達 ${fmtFlight(evt.flightArr)}` : ''
+        ? `<div class="flight">${evt.flightDep ? `🛫 ${fmtFlight(evt.flightDep)}` : ''}${evt.flightDep && evt.flightArr ? '<br>' : ''}${
+            evt.flightArr ? `<a href="${searchUrl(evt)}" target="_blank" rel="noopener">🛬 ${fmtFlight(evt.flightArr)} ↗</a>` : ''
           }</div>`
         : '';
       const cost = evt.cost
@@ -320,7 +321,7 @@
         : `<p class="name">${esc(evt.title)}</p>`;
       // 「京都市…町385（營業時間…）」拆成地址連結＋灰色補充
       const [, main, extra] = (evt.address || '').match(/^([^（(]*)[（(]?(.*?)[）)]?$/) || [];
-      const addr = evt.address
+      const addr = evt.address && !evt.flightArr // 班機的抵達那行已經能點開地圖
         ? `<a class="addr" href="${searchUrl(evt)}" target="_blank" rel="noopener">📍 ${esc(main.trim() || evt.address)} ↗</a>${
             extra ? `<span class="addr-note">${esc(extra)}</span>` : ''
           }`
