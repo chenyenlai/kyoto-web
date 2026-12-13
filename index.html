@@ -1049,6 +1049,25 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
+    // Google 地圖搜尋字串：地址去掉括號裡的補充說明；只寫到「祇園周邊」這種沒門牌的，改用店名
+    function mapPlace(evt) {
+      const addr = (evt.address || '').split(/[（(／]/)[0].trim();
+      const name = evt.title.split(/[（(]/)[0].trim();
+      return /\d/.test(addr) || (addr && evt.category === 'transport') ? addr : `${name} 京都`;
+    }
+    function mapSearchUrl(evt) {
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapPlace(evt))}`;
+    }
+    // 單段導航（整天多點的連結在大眾運輸模式常常打不開）；搭車／搭機那段本身就是移動，不給導航
+    function legNavLink(fromEvt, toEvt, leg) {
+      const ride = (e) => e.category === 'transport' && e.title.includes('→');
+      if (ride(fromEvt) || ride(toEvt)) return '';
+      const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(mapPlace(fromEvt))}&destination=${encodeURIComponent(
+        mapPlace(toEvt)
+      )}&travelmode=${leg.mode === 'walk' ? 'walking' : 'transit'}`;
+      return `<a href="${url}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="shrink-0 text-xs font-bold px-2 py-0.5 rounded-lg bg-[#3E3A39] text-white">導航 ↗</a>`;
+    }
+
     function getDayEvents(dateStr) {
       return state.trip.events
         .filter((e) => e.date === dateStr)
@@ -1082,6 +1101,17 @@
           durationMinutes: 15,
           costJpy: 0,
           steps: [{ type: 'walk', text: '航廈內移動與接駁', mins: 15 }],
+          isOverridden: false,
+        };
+      }
+      // 搭車／搭機行程的座標是「目的地」，前往它其實只是走到車站或登機口
+      if (toEvt.category === 'transport' && toEvt.title.includes('→')) {
+        return {
+          key,
+          mode: 'walk',
+          durationMinutes: 10,
+          costJpy: 0,
+          steps: [{ type: 'walk', text: '步行至車站／月台', mins: 10 }],
           isOverridden: false,
         };
       }
@@ -1371,14 +1401,14 @@
         .join('');
 
       const selectedEvt = dayEvents.find((e) => e.id === state.selectedEventId) || dayEvents[0];
-      const origin = dayEvents[0] ? encodeURIComponent(dayEvents[0].address || dayEvents[0].title) : 'Kyoto+Station';
+      const origin = dayEvents[0] ? encodeURIComponent(mapPlace(dayEvents[0])) : 'Kyoto+Station';
       const dest = dayEvents[dayEvents.length - 1]
-        ? encodeURIComponent(dayEvents[dayEvents.length - 1].address || dayEvents[dayEvents.length - 1].title)
+        ? encodeURIComponent(mapPlace(dayEvents[dayEvents.length - 1]))
         : 'Kyoto+Station';
       const waypoints = dayEvents
         .slice(1, -1)
         .slice(0, 8)
-        .map((e) => encodeURIComponent(e.address || e.title))
+        .map((e) => encodeURIComponent(mapPlace(e)))
         .join('|');
       const gmapUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${
         waypoints ? `&waypoints=${waypoints}` : ''
@@ -1414,9 +1444,10 @@
                     </div>
                     <div class="mt-1 flex items-center justify-between text-[11px] text-[#6E6A65] gap-2">
                       <span class="truncate">${modeIcon} ${escapeHtml(modeSummary)}</span>
-                      <span class="shrink-0 font-bold text-[#3E3A39]">${
-                        leg.costJpy > 0 ? `¥${leg.costJpy.toLocaleString()}` : '免費'
-                      }</span>
+                      <span class="shrink-0 flex items-center gap-1.5">
+                        ${legNavLink(fromEvt, toEvt, leg)}
+                        <span class="font-bold text-[#3E3A39]">${leg.costJpy > 0 ? `¥${leg.costJpy.toLocaleString()}` : '免費'}</span>
+                      </span>
                     </div>
                     ${
                       isTight
@@ -1511,9 +1542,7 @@
                   </div>
                   <p class="text-xs text-[#6E6A65] truncate mt-0.5">${escapeHtml(selectedEvt.address || '')}</p>
                 </div>
-                <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                  selectedEvt.address || selectedEvt.title
-                )}" target="_blank" rel="noopener noreferrer" class="shrink-0 px-2.5 py-1.5 rounded-xl border-2 border-[#3E3A39] bg-[#FFFCF6] text-xs font-bold hover:bg-[#F6D27A]/40">
+                <a href="${mapSearchUrl(selectedEvt)}" target="_blank" rel="noopener noreferrer" class="shrink-0 px-2.5 py-1.5 rounded-xl border-2 border-[#3E3A39] bg-[#FFFCF6] text-xs font-bold hover:bg-[#F6D27A]/40">
                   地標 ↗
                 </a>
               </div>
@@ -1640,7 +1669,7 @@
                   <h3 class="font-bold text-base sm:text-lg text-[#3E3A39] leading-snug">${escapeHtml(evt.title)}</h3>
                   ${
                     evt.address
-                      ? `<p class="text-xs text-[#6E6A65] mt-0.5">📍 ${escapeHtml(evt.address)}</p>`
+                      ? `<a href="${mapSearchUrl(evt)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="block text-xs text-[#1B5E8C] underline underline-offset-2 mt-0.5">📍 ${escapeHtml(evt.address)} ↗</a>`
                       : ''
                   }
                   ${
@@ -1702,9 +1731,12 @@
                         }
                       </p>
                     </div>
-                    <span class="shrink-0 text-xs font-bold px-2 py-0.5 rounded-lg bg-white border border-[#3E3A39]">
-                      ${nextLeg.costJpy > 0 ? `¥${nextLeg.costJpy}` : '¥0'}
-                    </span>
+                    <div class="shrink-0 flex items-center gap-1.5">
+                      ${legNavLink(evt, nextEvt, nextLeg)}
+                      <span class="text-xs font-bold px-2 py-0.5 rounded-lg bg-white border border-[#3E3A39]">
+                        ${nextLeg.costJpy > 0 ? `¥${nextLeg.costJpy}` : '¥0'}
+                      </span>
+                    </div>
                   </div>
                 `
                     : ''
@@ -2530,7 +2562,8 @@
                 state.trip.meta.title
               )}</span>
             </div>
-            <div class="flex items-center gap-1.5 sm:gap-2 text-xs font-bold">
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-bold">
+              <a href="day.html${cloud.key ? '#k=' + cloud.key : ''}" class="px-2.5 py-1 rounded-xl bg-white border-2 border-[#3E3A39] hover:brightness-95">📋 簡潔版</a>
               <a href="#sec-itinerary" class="px-2.5 py-1 rounded-xl bg-[#F6D27A] border-2 border-[#3E3A39] hover:brightness-95">行程總覽</a>
               <a href="#sec-map" class="px-2.5 py-1 rounded-xl bg-[#A8D3E6] border-2 border-[#3E3A39] hover:brightness-95">散步地圖</a>
               <a href="#sec-budget" class="px-2.5 py-1 rounded-xl bg-[#F2A497] border-2 border-[#3E3A39] hover:brightness-95">費用總覽</a>
