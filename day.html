@@ -117,6 +117,19 @@
     .foot { margin-top: 20px; font-size: 12px; color: var(--faint); text-align: center; line-height: 1.7; }
     .foot a { color: var(--faint); }
 
+    /* 天氣 */
+    .wx { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 14px; }
+    .wx-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .wx-top .ic { font-size: 26px; line-height: 1; }
+    .wx-top b { font-size: 15px; }
+    .wx-top .t { font-size: 15px; font-variant-numeric: tabular-nums; }
+    .wx-top .r { font-size: 13px; color: var(--muted); }
+    .wx-hours { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 8px; text-align: center; font-variant-numeric: tabular-nums; }
+    .wx-hours div { font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .wx-hours .ic { font-size: 18px; display: block; }
+    .wx-hours .tp { font-size: 14px; color: var(--ink); font-weight: 600; }
+    .wx-src { font-size: 11px; color: var(--faint); margin-top: 6px; text-align: right; }
+
     /* 攜帶清單 */
     .progress { font-size: 14px; color: var(--muted); margin: 0 0 12px; }
     .pack { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
@@ -342,6 +355,67 @@
         </div>`;
     }
 
+    // ---- 天氣（Open-Meteo，免金鑰；京都市中心）----
+    const WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=35.0116&longitude=135.7681&timezone=Asia%2FTokyo&forecast_days=16'
+      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+      + '&hourly=temperature_2m,precipitation_probability,weather_code';
+    const WX_STORAGE = 'kyoto_weather';
+    const WX_HOURS = [9, 12, 15, 18, 21];
+    let weather = null;
+    try { weather = JSON.parse(get(WX_STORAGE)); } catch {}
+
+    function wxInfo(code) {
+      if (code === 0) return ['☀️', '晴'];
+      if (code === 1) return ['🌤️', '大致晴朗'];
+      if (code === 2) return ['⛅', '晴時多雲'];
+      if (code === 3) return ['☁️', '陰天'];
+      if (code === 45 || code === 48) return ['🌫️', '有霧'];
+      if (code >= 51 && code <= 57) return ['🌦️', '毛毛雨'];
+      if (code >= 61 && code <= 67) return ['🌧️', code >= 65 ? '大雨' : code >= 63 ? '下雨' : '小雨'];
+      if (code >= 71 && code <= 77) return ['🌨️', '下雪'];
+      if (code >= 80 && code <= 82) return ['🌦️', '陣雨'];
+      if (code === 85 || code === 86) return ['🌨️', '陣雪'];
+      if (code >= 95) return ['⛈️', '雷雨'];
+      return ['🌡️', ''];
+    }
+
+    function weatherHtml(date) {
+      const d = weather?.data?.daily;
+      const i = d ? d.time.indexOf(date) : -1;
+      if (i < 0) return '';
+      const [ic, label] = wxInfo(d.weather_code[i]);
+      const h = weather.data.hourly;
+      const hours = WX_HOURS.map((hr) => {
+        const j = h.time.indexOf(`${date}T${String(hr).padStart(2, '0')}:00`);
+        if (j < 0) return '<div></div>';
+        const code = h.weather_code[j];
+        const night = hr >= 17 && code <= 2; // 12 月京都約 17 點日落
+        return `<div>${hr}:00<span class="ic">${night ? (code === 2 ? '☁️' : '🌙') : wxInfo(code)[0]}</span><span class="tp">${Math.round(h.temperature_2m[j])}°</span><br>☔${h.precipitation_probability[j] ?? '–'}%</div>`;
+      }).join('');
+      const t = new Date(weather.t);
+      return `
+        <div class="wx">
+          <div class="wx-top">
+            <span class="ic">${ic}</span><b>${label}</b>
+            <span class="t">${Math.round(d.temperature_2m_min[i])}° ～ ${Math.round(d.temperature_2m_max[i])}°C</span>
+            <span class="r">降雨機率 ${d.precipitation_probability_max[i] ?? '–'}%</span>
+          </div>
+          <div class="wx-hours">${hours}</div>
+          <div class="wx-src">京都天氣預報・${t.getMonth() + 1}/${t.getDate()} ${t.toTimeString().slice(0, 5)} 更新</div>
+        </div>`;
+    }
+
+    async function refreshWeather() {
+      if (weather && Date.now() - weather.t < 30 * 60 * 1000) return;
+      try {
+        const data = await (await fetch(WX_URL)).json();
+        if (!data.daily) return;
+        weather = { t: Date.now(), data };
+        set(WX_STORAGE, JSON.stringify(weather));
+        if (!document.querySelector('.sheet')) render();
+      } catch {}
+    }
+
     function dayHtml() {
       const day = trip.days.find((d) => d.date === selected);
       const evts = trip.events
@@ -350,6 +424,7 @@
       const list = evts.map((e, i) => itemHtml(e) + (i < evts.length - 1 ? legHtml(e, evts[i + 1]) : '')).join('');
       return `
         <p class="theme">Day ${day.dayNum}・${esc(day.theme)}</p>
+        ${weatherHtml(selected)}
         ${list || '<p class="empty">這天還沒有行程</p>'}
         ${key ? '<button type="button" class="add" data-add="1">＋ 新增行程</button>' : ''}
         <p class="foot">點行程名稱看說明，點地址開 Google 地圖${key ? '' : '<br>用同步連結打開才能修改'}</p>`;
@@ -589,9 +664,10 @@
     selected = pickInitialDay();
     render();
     refresh();
+    refreshWeather();
     setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') refresh();
+      if (document.visibilityState === 'visible') { refresh(); refreshWeather(); }
     });
   </script>
 </body>
