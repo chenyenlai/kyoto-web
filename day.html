@@ -81,7 +81,7 @@
       position: relative; flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--line);
       border-left: 4px solid var(--c, var(--line)); border-radius: 12px; padding: 10px 12px;
     }
-    .card.editable { padding-right: 52px; }
+    .card.editable { padding-right: 62px; }
     .edit {
       position: absolute; top: 8px; right: 8px; border: 1px solid var(--line); background: var(--bg);
       border-radius: 999px; font-size: 12px; padding: 2px 9px; color: var(--muted); cursor: pointer;
@@ -95,6 +95,8 @@
     .notes p { margin: 4px 0; white-space: pre-line; }
     .notes .cost { color: var(--muted); }
     .addr { display: block; font-size: 14px; margin-top: 4px; line-height: 1.45; text-underline-offset: 3px; }
+    .flight { margin-top: 6px; font-size: 14px; line-height: 1.7; }
+    .flight b { font-variant-numeric: tabular-nums; }
     .addr-note { display: block; font-size: 12px; color: var(--faint); margin-top: 2px; }
 
     .leg { display: flex; align-items: center; gap: 10px; padding: 7px 0 7px 62px; font-size: 13px; color: var(--muted); }
@@ -233,11 +235,43 @@
       return trip.days.some((d) => d.date === today) ? today : trip.days[0].date;
     }
 
-    // 地址去掉括號裡的補充說明；只寫到「祇園周邊」這種沒門牌的，改用店名搜尋
+    // Google 地圖用的搜尋名稱：繁體中文地址（京都市中京區…）常常對不上日文地名，所以用日文店名／地名。
+    // 順序：行程自己填的「地圖搜尋名稱」→ 下面這張表 → 行程名稱（去掉括號）＋京都
+    const MAP_QUERY = {
+      'evt-d1-1': '関西国際空港',
+      'evt-d1-2': '関西空港駅',
+      'evt-d1-3': 'JR京都駅 八条口',
+      'evt-d1-4': 'ヴィアイン京都駅八条口',
+      'evt-d1-5': '御金神社',
+      'evt-d1-6': 'MATCHAMON 二条城',
+      'evt-d1-7': '本家 第一旭 たかばし本店',
+      'evt-d1-8': 'イオンモールKYOTO',
+      'evt-d1-9': 'ヴィアイン京都駅八条口',
+      'evt-d2-1': 'teamLab Biovortex Kyoto',
+      'evt-d2-2': 'スマート珈琲店 京都',
+      'evt-d2-3': 'RIN KYOTO',
+      'evt-d2-ot': 'オニツカタイガー 京都',
+      'evt-d2-nishiki': '錦市場',
+      'evt-d2-4': 'FUDO 京都',
+      'evt-d2-5': '京うな和',
+      'evt-d2-6': 'ヴィアイン京都駅八条口',
+      'evt-d3-1': '八坂神社 京都',
+      'evt-d3-2': 'UJI MATCHA 祇園',
+      'evt-d3-3': 'MATCHA CAFE HANON 京都',
+      'evt-d3-4': 'キデイランド京都四条河原町店',
+      'evt-d3-5': 'アニメイト京都',
+      'evt-d3-6': '麺屋猪一 本店',
+      'evt-d3-7': 'ヴィアイン京都駅八条口',
+      'evt-d4-1': 'ヴィアイン京都駅八条口',
+      'evt-d4-2': '関西空港駅',
+      'evt-d4-3': '関西国際空港',
+      'evt-d4-4': '台湾桃園国際空港',
+    };
     function place(evt) {
-      const addr = (evt.address || '').split(/[（(／]/)[0].trim();
-      const name = evt.title.split(/[（(]/)[0].trim();
-      return /\d/.test(addr) || (addr && evt.category === 'transport') ? addr : `${name} 京都`;
+      if (evt.mapQuery) return evt.mapQuery;
+      if (MAP_QUERY[evt.id]) return MAP_QUERY[evt.id];
+      if (evt.category === 'transport' && evt.address) return evt.address.split(/[（(／]/)[0].trim();
+      return `${evt.title.split(/[（(]/)[0].trim()} 京都`;
     }
     const searchUrl = (evt) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place(evt))}`;
 
@@ -261,8 +295,18 @@
       return `<div class="leg"><span>${label}</span><a href="${url}" target="_blank" rel="noopener">導航 ↗</a></div>`;
     }
 
+    // 「06:30 桃園 TPE…」把開頭的時間加粗
+    const fmtFlight = (s) => esc(s).replace(/^(\d{1,2}:\d{2})/, '<b>$1</b>');
+
     function itemHtml(evt) {
-      const end = toTime(toMin(evt.startTime) + (Number(evt.durationMinutes) || 0));
+      // 班機跨時區：結束時間直接用抵達時間（當地時間）
+      const arrTime = (evt.flightArr || '').match(/^\d{1,2}:\d{2}/);
+      const end = arrTime ? arrTime[0] : toTime(toMin(evt.startTime) + (Number(evt.durationMinutes) || 0));
+      const flight = evt.flightDep || evt.flightArr
+        ? `<div class="flight">${evt.flightDep ? `🛫 起飛 ${fmtFlight(evt.flightDep)}` : ''}${evt.flightDep && evt.flightArr ? '<br>' : ''}${
+            evt.flightArr ? `🛬 抵達 ${fmtFlight(evt.flightArr)}` : ''
+          }</div>`
+        : '';
       const cost = evt.cost
         ? `${evt.currency === 'TWD' ? 'NT$' : '¥'}${Number(evt.cost).toLocaleString()} `
         : '';
@@ -285,7 +329,7 @@
       return `
         <div class="item">
           <div class="time"><b>${esc(evt.startTime)}</b><span>${end}</span></div>
-          <div class="card${key ? ' editable' : ''}" style="--c:${CATS[evt.category]?.color || 'var(--line)'}">${edit}${name}${addr}</div>
+          <div class="card${key ? ' editable' : ''}" style="--c:${CATS[evt.category]?.color || 'var(--line)'}">${edit}${name}${flight}${addr}</div>
         </div>`;
     }
 
@@ -361,7 +405,14 @@
               <label class="field"><span>開始時間</span><input name="startTime" type="time" required value="${esc(e.startTime)}" /></label>
               <label class="field"><span>停留（分鐘）</span><input name="durationMinutes" type="number" min="0" step="5" inputmode="numeric" value="${esc(e.durationMinutes)}" /></label>
             </div>
-            <label class="field"><span>地址（括號裡的字不會拿去搜尋地圖）</span><input name="address" value="${esc(e.address)}" /></label>
+            <label class="field"><span>地址</span><input name="address" value="${esc(e.address)}" /></label>
+            ${
+              e.category === 'transport' || e.flightDep || e.flightArr
+                ? `<label class="field"><span>起飛／出發（時間＋地點，例如：06:30 桃園 TPE 第2航廈）</span><input name="flightDep" value="${esc(e.flightDep || '')}" /></label>
+                   <label class="field"><span>抵達（時間＋地點）</span><input name="flightArr" value="${esc(e.flightArr || '')}" /></label>`
+                : ''
+            }
+            <label class="field"><span>地圖搜尋名稱（選填，用日文店名最準，例如：御金神社）</span><input name="mapQuery" value="${esc(e.mapQuery || MAP_QUERY[e.id] || '')}" placeholder="${esc(e.id ? place(e) : '')}" /></label>
             <label class="field"><span>說明</span><textarea name="notes">${esc(e.notes)}</textarea></label>
             <div class="row">
               <label class="field"><span>費用</span><input name="cost" type="number" min="0" inputmode="numeric" value="${e.cost == null ? '' : esc(e.cost)}" /></label>
@@ -413,7 +464,9 @@
         currency: f.get('currency'),
         costType: cost === '' ? 'tbd' : 'group',
         costNote: f.get('costNote').trim(),
+        mapQuery: f.get('mapQuery').trim(),
       };
+      if (f.has('flightDep')) Object.assign(evt, { flightDep: f.get('flightDep').trim(), flightArr: f.get('flightArr').trim() });
       // 新增或改了地址就不知道正確座標，用 index.html 的預設值（距離不顯示，導航照常）
       if (!old) Object.assign(evt, DEFAULT_LATLNG, { locked: false, verificationStatus: 'estimated', officialUrl: '' });
       else if (old.address !== evt.address) Object.assign(evt, DEFAULT_LATLNG);
