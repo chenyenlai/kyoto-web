@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#FAF8F4" />
+  <title>京都每日行程</title>
+  <style>
+    :root {
+      --bg: #FAF8F4;
+      --card: #FFFFFF;
+      --ink: #2F2C2A;
+      --muted: #77716A;
+      --faint: #A8A199;
+      --line: #E7E2DA;
+      --link: #1A5F96;
+      --active: #2F2C2A;
+      --tab: #EFEBE4;
+      --c-attraction: #E8B93E;
+      --c-dining: #E57F6C;
+      --c-lodging: #6AAFCF;
+      --c-transport: #85B86A;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1B1A19;
+        --card: #262422;
+        --ink: #EDEAE5;
+        --muted: #A9A39B;
+        --faint: #7D776F;
+        --line: #3A3734;
+        --link: #7DB8E8;
+        --active: #EDEAE5;
+        --tab: #2E2B29;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      -webkit-text-size-adjust: 100%;
+    }
+    a { color: var(--link); }
+    .wrap { max-width: 560px; margin: 0 auto; padding-bottom: 40px; }
+
+    header {
+      position: sticky; top: 0; z-index: 10;
+      background: color-mix(in srgb, var(--bg) 94%, transparent);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 16px 10px;
+    }
+    .title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    h1 { font-size: 17px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .status { font-size: 11px; color: var(--faint); white-space: nowrap; }
+    .tabs { display: grid; gap: 6px; }
+    .tab {
+      border: 0; border-radius: 12px; padding: 7px 0; background: var(--tab); color: var(--ink);
+      font: inherit; cursor: pointer; line-height: 1.25;
+    }
+    .tab b { display: block; font-size: 15px; }
+    .tab span { font-size: 11px; color: var(--muted); }
+    .tab.on { background: var(--active); color: var(--bg); }
+    .tab.on span { color: inherit; opacity: .75; }
+
+    main { padding: 14px 16px 0; }
+    .theme { font-size: 14px; color: var(--muted); margin: 0 0 14px; }
+
+    .item { display: flex; gap: 12px; }
+    .time { width: 50px; flex: none; text-align: right; padding-top: 11px; font-variant-numeric: tabular-nums; }
+    .time b { display: block; font-size: 16px; }
+    .time span { font-size: 12px; color: var(--faint); }
+    .card {
+      flex: 1; min-width: 0; background: var(--card); border: 1px solid var(--line);
+      border-left: 4px solid var(--c, var(--line)); border-radius: 12px; padding: 10px 12px;
+    }
+    .name { font-size: 16px; font-weight: 700; line-height: 1.4; margin: 0; }
+    summary { list-style: none; cursor: pointer; }
+    summary::-webkit-details-marker { display: none; }
+    summary .more { font-size: 12px; font-weight: 400; color: var(--faint); margin-left: 4px; }
+    details[open] .more { display: none; }
+    .notes { font-size: 14px; line-height: 1.6; margin-top: 6px; }
+    .notes p { margin: 4px 0; }
+    .notes .cost { color: var(--muted); }
+    .item + .item { margin-top: 8px; }
+    .addr-note { display: block; font-size: 12px; color: var(--faint); margin-top: 2px; }
+    .addr { display: block; font-size: 14px; margin-top: 4px; line-height: 1.45; text-underline-offset: 3px; }
+
+    .leg { display: flex; align-items: center; gap: 10px; padding: 7px 0 7px 62px; font-size: 13px; color: var(--muted); }
+    .leg a {
+      text-decoration: none; font-size: 12px; padding: 3px 10px; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--card); white-space: nowrap;
+    }
+    .empty { color: var(--muted); font-size: 14px; }
+    .foot { margin-top: 20px; font-size: 12px; color: var(--faint); text-align: center; line-height: 1.7; }
+    .foot a { color: var(--faint); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="title-row">
+        <h1 id="title">京都每日行程</h1>
+        <span class="status" id="status"></span>
+      </div>
+      <nav class="tabs" id="tabs"></nav>
+    </header>
+    <main id="main"></main>
+  </div>
+
+  <!-- 沒有同步連結、又沒開過時的備用資料（2026-12-13 雲端版本） -->
+  <script id="fallback" type="application/json">{"meta":{"title":"2026冬日京都甜點抹茶巡禮散策","destination":"TPE ⇄ KIX・日本京都","startDate":"2026-12-16","endDate":"2026-12-19","timezone":"Asia/Tokyo","travelersSummary":"1大 1青少年 1小學生","hotelName":"VIA INN 京都八條口","localCurrency":"JPY","settlementCurrency":"TWD","exchangeRate":0.215},"days":[{"date":"2026-12-16","dayNum":1,"weekday":"週三","theme":"抵達京都・御金神社與二条城抹茶","icon":"arrival"},{"date":"2026-12-17","dayNum":2,"weekday":"週四","theme":"晨間 teamLab・河原町咖啡與鰻魚飯","icon":"art"},{"date":"2026-12-18","dayNum":3,"weekday":"週五","theme":"祇園八坂・宇治抹茶甜點與動漫巡禮","icon":"matcha"},{"date":"2026-12-19","dayNum":4,"weekday":"週六","theme":"京都站伴手禮・HARUKA 返抵桃園","icon":"departure"}],"events":[{"id":"evt-d1-1","date":"2026-12-16","startTime":"06:30","durationMinutes":220,"category":"transport","title":"BR178 桃園 TPE → 關西 KIX","address":"關西國際機場 第1航廈","lat":34.432,"lng":135.2304,"cost":null,"currency":"TWD","costType":"tbd","costNote":"機票已訂／實際起降時間待確認","notes":"長榮航空 BR178（起降時刻依冬季航班估算，請依電子機票核對）。","locked":true,"verificationStatus":"estimated","officialUrl":"https://www.evaair.com/"},{"id":"evt-d1-2","date":"2026-12-16","startTime":"10:30","durationMinutes":60,"category":"transport","title":"入境審查＆購買 HARUKA／兒童 ICOCA","address":"JR 關西機場站 綠色窗口／自動售票機","lat":34.4342,"lng":135.2442,"cost":4400,"currency":"JPY","costType":"group","costNote":"全團估算（成人¥2,200＋青少年¥2,200＋小學生半價兒童票）","notes":"持護照為小學生購買兒童版 ICOCA（享車資半價優惠）。","locked":false,"verificationStatus":"estimated","officialUrl":"https://www.westjr.co.jp/global/tc/ticket/haruka/"},{"id":"evt-d1-3","date":"2026-12-16","startTime":"11:45","durationMinutes":80,"category":"transport","title":"JR特急 HARUKA 關西機場 → 京都站","address":"JR 京都駅 八條口","lat":34.9858,"lng":135.7588,"cost":0,"currency":"JPY","costType":"group","costNote":"已含於 HARUKA 車票內","notes":"直達京都車站約 80 分鐘，大型行李可置於車廂行李架。","locked":false,"verificationStatus":"confirmed","officialUrl":"https://www.westjr.co.jp/global/tc/"},{"id":"evt-d1-4","date":"2026-12-16","startTime":"13:15","durationMinutes":40,"category":"lodging","title":"VIA INN 京都八條口 寄放行李","address":"京都市南區東九條西山王町1-1","lat":34.9838,"lng":135.7592,"cost":0,"currency":"JPY","costType":"group","costNote":"住宿已預訂（房費待填寫）","notes":"出京都站八條口步行約 2 分鐘，先寄放行李輕鬆展開午後行程。","locked":true,"verificationStatus":"confirmed","officialUrl":"https://www.viainn.com/kyoto-h/"},{"id":"evt-d1-5","date":"2026-12-16","startTime":"14:20","durationMinutes":50,"category":"attraction","title":"御金神社（金色鳥居洗錢求財運）","address":"京都市中京區西洞院通御池上ル押西洞院町614","lat":35.0123,"lng":135.7547,"cost":1500,"currency":"JPY","costType":"group","costNote":"御守與福包估算（參拜免費）","notes":"從京都站搭地鐵烏丸線至烏丸御池站步行約 5 分鐘。帶孩子用竹篩洗日圓硬幣祈福！","locked":false,"verificationStatus":"confirmed","officialUrl":""},{"id":"evt-d1-6","date":"2026-12-16","startTime":"15:20","durationMinutes":65,"category":"dining","title":"MATCHAMON 京都二条城東店","address":"京都市中京區古城町355-1（二条城東大手門步行約4分）","lat":35.0138,"lng":135.7512,"cost":2600,"currency":"JPY","costType":"group","costNote":"全團估算（現點現刷宇治抹茶拿鐵 ¥850／抹茶水 ¥700）","notes":"從御金神社順路散步約 6 分鐘即達京町家抹茶專門店，營業時間 08:00–18:00。","locked":false,"verificationStatus":"confirmed","officialUrl":"https://matchamon.jp/"},{"id":"evt-d1-7","date":"2026-12-16","startTime":"17:15","durationMinutes":65,"category":"dining","title":"麵屋本家第一旭 本店（京都站醬油拉麵晚餐）","address":"京都市下京區東鹽小路向畑町845","lat":34.9855,"lng":135.7634,"cost":3200,"currency":"JPY","costType":"group","costNote":"全團估算（招牌醬油拉麵＋煎餃分食）","notes":"從二条城前站搭地鐵返回京都站，傍晚時段排隊較短，先享用暖呼呼拉麵晚餐。","locked":false,"verificationStatus":"estimated","officialUrl":"https://www.honke-daiichiasahi.com/"},{"id":"evt-d1-8","date":"2026-12-16","startTime":"18:35","durationMinutes":85,"category":"attraction","title":"AEON MALL KYOTO（永旺夢樂城京都逛街採買）","address":"京都市南區西九條鳥居口町1（京都站八條口步行約5分）","lat":34.9822,"lng":135.7556,"cost":null,"currency":"JPY","costType":"tbd","costNote":"親子購物與超市點心預算待填（滿¥5,500可退稅）","notes":"就在 VIA INN 京都八條口對街旁！有 UNIQLO、GU、大創、扭蛋區與大型超市，回飯店前先逛一圈採買飲料零食。","locked":false,"verificationStatus":"confirmed","officialUrl":"https://kyoto-aeonmall.com/"},{"id":"evt-d1-9","date":"2026-12-16","startTime":"20:05","durationMinutes":25,"category":"lodging","title":"VIA INN 京都八條口 領行李進房休息","address":"京都市南區東九條西山王町1-1","lat":34.9838,"lng":135.7592,"cost":null,"currency":"JPY","costType":"tbd","costNote":"三晚住宿總額待填寫","notes":"從 AEON MALL 步行約 3 分鐘回飯店領取寄放行李並辦理進房休息。","locked":true,"verificationStatus":"confirmed","officialUrl":"https://www.viainn.com/kyoto-h/"},{"id":"evt-d2-1","date":"2026-12-17","startTime":"09:30","durationMinutes":120,"category":"attraction","title":"teamLab Biovortex Kyoto（09:30 早上場次）","address":"京都市南區東九條東岩本町（京都站東側新館區）","lat":34.9832,"lng":135.7668,"cost":9600,"currency":"JPY","costType":"group","costNote":"全團門票估算（成人＋青少年＋小學生票，需官網預約場次）","notes":"從 VIA INN 京都八條口沿八條通向東純步行約 10–12 分鐘即可抵達！早上場次人潮較少，建議穿好走鞋款。","locked":true,"verificationStatus":"unverified","officialUrl":"https://www.teamlab.art/zh-hant/"},{"id":"evt-d2-2","date":"2026-12-17","startTime":"12:00","durationMinutes":65,"category":"dining","title":"SMART CAFÉ 咖啡甜點（厚蛋三明治午餐）","address":"京都市中京區寺町通三條上ル天性寺前町537","lat":35.0091,"lng":135.7673,"cost":3800,"currency":"JPY","costType":"group","costNote":"全團估算（招牌厚蛋三明治＋法式吐司）","notes":"參觀完 teamLab 後從京都站搭地鐵烏丸線至烏丸御池站步行前往，享受昭和復古咖啡館午餐。","locked":false,"verificationStatus":"estimated","officialUrl":"https://www.smartcoffee.jp/"},{"id":"evt-d2-3","date":"2026-12-17","startTime":"13:15","durationMinutes":50,"category":"dining","title":"RIN KYOTO 甜點小憩","address":"京都市中京區／烏丸御池・河原町圈（營業時段待確認）","lat":35.0072,"lng":135.7652,"cost":3000,"currency":"JPY","costType":"group","costNote":"全團估算（和風甜點與飲品）","notes":"※出發前請再確認當日營業時段，在河原町周邊漫步品嚐京都風甜點。","locked":false,"verificationStatus":"unverified","officialUrl":""},{"id":"evt-d2-ot","date":"2026-12-17","startTime":"14:15","durationMinutes":50,"category":"attraction","title":"Onitsuka Tiger 鬼塚虎 京都店（採買運動鞋）","address":"京都市中京區河原町通四條上ル米屋町385（營業時間 11:00–21:00）","lat":35.0044,"lng":135.769,"cost":null,"currency":"JPY","costType":"tbd","costNote":"鞋款購物預算待填（滿¥5,500記得帶護照辦理免稅）","notes":"就在四條河原町主街上，從 SMART CAFÉ 與 RIN KYOTO 散步過來約 5–7 分鐘！有大人與童鞋款式可一起試穿。","locked":false,"verificationStatus":"confirmed","officialUrl":"https://www.onitsukatiger.com/jp/ja-jp/"},{"id":"evt-d2-nishiki","date":"2026-12-17","startTime":"15:10","durationMinutes":45,"category":"attraction","title":"錦市場（京都市民廚房散步）","address":"京都市中京區西大文字町609（錦小路通）","lat":35.005,"lng":135.7649,"cost":1500,"currency":"JPY","costType":"group","costNote":"全團小點心與伴手禮估算（多數店家約 17:00 打烊）","notes":"從鬼塚虎京都店向西步行約 4 分鐘即達錦市場東側入口！可逛豆乳甜甜圈、玉子燒與京都漬物小點心。","locked":false,"verificationStatus":"confirmed","officialUrl":"https://www.kyoto-nishiki.or.jp/"},{"id":"evt-d2-4","date":"2026-12-17","startTime":"16:05","durationMinutes":70,"category":"dining","title":"FUDO（午後小憩／預約待確認）","address":"京都市中京區・東山周邊（確切店址與訂位待確認）","lat":35.0048,"lng":135.7688,"cost":null,"currency":"JPY","costType":"tbd","costNote":"估計／待確認營業時段與兒童同行規定","notes":"※請務必於出發前確認午後營業時段與預約狀態。","locked":false,"verificationStatus":"unverified","officialUrl":""},{"id":"evt-d2-5","date":"2026-12-17","startTime":"17:30","durationMinutes":80,"category":"dining","title":"京うな和 本店 鰻魚飯晚餐","address":"京都市中京區室町通錦小路上ル山伏山町","lat":35.0056,"lng":135.7575,"cost":11500,"currency":"JPY","costType":"group","costNote":"全團估算（京都鰻魚飯三吃，建議提前預約）","notes":"位於四條烏丸周邊，晚餐後可直接從四條站搭地鐵烏丸線回京都站飯店。","locked":false,"verificationStatus":"unverified","officialUrl":""},{"id":"evt-d2-6","date":"2026-12-17","startTime":"19:15","durationMinutes":25,"category":"lodging","title":"返回 VIA INN 京都八條口 休息","address":"京都市南區東九條西山王町1-1","lat":34.9838,"lng":135.7592,"cost":0,"currency":"JPY","costType":"group","costNote":"搭地鐵回京都站休息","notes":"19:40 前回到飯店，泡澡舒緩今日步行疲勞。","locked":false,"verificationStatus":"confirmed","officialUrl":"https://www.viainn.com/kyoto-h/"},{"id":"evt-d3-1","date":"2026-12-18","startTime":"09:30","durationMinutes":75,"category":"attraction","title":"祇園八坂神社＆花見小路晨間散策","address":"京都市東山區祇園町北側625","lat":35.0037,"lng":135.7785,"cost":1000,"currency":"JPY","costType":"group","costNote":"御守與祈福估算（參拜免費）","notes":"從京都站搭市巴士 206 號或電車至祇園，早晨人少好拍照。","locked":false,"verificationStatus":"confirmed","officialUrl":"https://www.yasaka-jinja.or.jp/"},{"id":"evt-d3-2","date":"2026-12-18","startTime":"11:00","durationMinutes":65,"category":"dining","title":"UJI MATCHA 宇治抹茶專門店","address":"京都市東山區祇園周邊（店址與營業待確認）","lat":35.0024,"lng":135.7748,"cost":3300,"currency":"JPY","costType":"group","costNote":"全團估算（現刷宇治抹茶拿鐵＆焙茶甜點）","notes":"品嚐道地宇治抹茶飲品，可為小朋友點微甜抹茶拿鐵或濃茶冰淇淋。","locked":false,"verificationStatus":"unverified","officialUrl":""},{"id":"evt-d3-3","date":"2026-12-18","startTime":"12:25","durationMinutes":75,"category":"dining","title":"MATCHA CAFÉ HANON（抹茶舒芙蕾鬆餅）","address":"京都市東山區・河原町周邊（店址與營業待確認）","lat":35.0041,"lng":135.7712,"cost":4200,"currency":"JPY","costType":"group","costNote":"全團估算（現煎宇治抹茶鬆餅與飲品）","notes":"逛街前先享用蓬鬆現煎抹茶鬆餅午餐／午茶。","locked":false,"verificationStatus":"unverified","officialUrl":""},{"id":"evt-d3-4","date":"2026-12-18","startTime":"14:00","durationMinutes":80,"category":"attraction","title":"KIDDY LAND 京都四條河原町店","address":"京都市中京區河原町通四條上ル鹽屋町344","lat":35.0052,"lng":135.7691,"cost":null,"currency":"JPY","costType":"tbd","costNote":"親子角色周邊購物預算待填（滿¥5,500可退稅）","notes":"吉伊卡哇、三麗鷗、拉拉熊與任天堂周邊聖地，記得帶護照辦理退稅！","locked":false,"verificationStatus":"confirmed","officialUrl":"https://www.kiddyland.co.jp/shoplist/kyoto/"},{"id":"evt-d3-5","date":"2026-12-18","startTime":"15:30","durationMinutes":80,"category":"attraction","title":"ANIMATE 京都店（動漫精品巡禮）","address":"京都市中京區寺町通蛸藥師下ル圓福寺前町279","lat":35.0059,"lng":135.7675,"cost":null,"currency":"JPY","costType":"tbd","costNote":"青少年動漫周邊預算待填","notes":"距離 KIDDY LAND 步行僅 3 分鐘，整棟動漫精品、漫畫與扭蛋。","locked":false,"verificationStatus":"confirmed","officialUrl":"https://www.animate.co.jp/shop/kyoto/"},{"id":"evt-d3-6","date":"2026-12-18","startTime":"17:15","durationMinutes":85,"category":"dining","title":"麵屋豬一（米其林必比登清湯拉麵）","address":"京都市下京區惠美須之町542","lat":35.0016,"lng":135.7676,"cost":4800,"currency":"JPY","costType":"group","costNote":"全團估算（白醬油／黑醬油拉麵＋燒賣）","notes":"人氣極高，建議 17:15 前先到店抽整理券或排隊，湯頭清爽甘甜很適合親子。","locked":false,"verificationStatus":"estimated","officialUrl":""},{"id":"evt-d3-7","date":"2026-12-18","startTime":"19:10","durationMinutes":25,"category":"lodging","title":"返回 VIA INN 京都八條口 整理戰利品","address":"京都市南區東九條西山王町1-1","lat":34.9838,"lng":135.7592,"cost":0,"currency":"JPY","costType":"group","costNote":"搭地鐵烏丸線直達京都站","notes":"打包免稅品與託運行李，確認明日回程車票與護照。","locked":false,"verificationStatus":"confirmed","officialUrl":"https://www.viainn.com/kyoto-h/"},{"id":"evt-d4-1","date":"2026-12-19","startTime":"08:30","durationMinutes":35,"category":"lodging","title":"VIA INN 京都八條口 退房＆車站伴手禮","address":"京都市南區東九條西山王町1-1","lat":34.9838,"lng":135.7592,"cost":2500,"currency":"JPY","costType":"group","costNote":"京都站抹茶伴手禮估算","notes":"退房後步行 2 分鐘進京都站，買車上點心與京都限定伴手禮。","locked":true,"verificationStatus":"confirmed","officialUrl":"https://www.viainn.com/kyoto-h/"},{"id":"evt-d4-2","date":"2026-12-19","startTime":"09:15","durationMinutes":80,"category":"transport","title":"JR特急 HARUKA 京都站 → 關西機場 KIX","address":"JR 關西機場站","lat":34.4342,"lng":135.2442,"cost":4400,"currency":"JPY","costType":"group","costNote":"全團估算（回程 HARUKA 特急車票）","notes":"約 10:35 抵達關西機場，預留充裕時間託運與退稅逛免稅店。","locked":false,"verificationStatus":"estimated","officialUrl":"https://www.westjr.co.jp/global/tc/ticket/haruka/"},{"id":"evt-d4-3","date":"2026-12-19","startTime":"10:50","durationMinutes":115,"category":"transport","title":"關西機場 KIX 報到、午餐＆免稅購物","address":"關西國際機場 第1航廈","lat":34.432,"lng":135.2304,"cost":5500,"currency":"JPY","costType":"group","costNote":"機場午餐與免稅伴手禮估算","notes":"起飛前 2 小時完成報到託運，通關後採買抹茶餅乾與伴手禮。","locked":true,"verificationStatus":"estimated","officialUrl":"https://www.kansai-airport.or.jp/tw/"},{"id":"evt-d4-4","date":"2026-12-19","startTime":"12:55","durationMinutes":190,"category":"transport","title":"BR131 關西 KIX → 桃園 TPE","address":"桃園國際機場","lat":25.0797,"lng":121.2342,"cost":null,"currency":"TWD","costType":"tbd","costNote":"已含於來回機票／實際起降時間待確認","notes":"滿載京都抹茶甜點回憶平安返抵台灣！","locked":true,"verificationStatus":"estimated","officialUrl":"https://www.evaair.com/"}],"transitOverrides":{"evt-d1-4->evt-d1-5":{"mode":"train","durationMinutes":20,"costJpy":550,"steps":[{"type":"walk","text":"步行至地鐵京都站","mins":4},{"type":"train","text":"地鐵烏丸線 京都站 → 烏丸御池站（全團估算）","mins":6},{"type":"walk","text":"步行前往御金神社","mins":10}]},"evt-d1-5->evt-d1-6":{"mode":"walk","durationMinutes":6,"costJpy":0,"steps":[{"type":"walk","text":"從御金神社向西散步至二条城東側 MATCHAMON","mins":6}]},"evt-d1-6->evt-d1-7":{"mode":"train","durationMinutes":25,"costJpy":650,"steps":[{"type":"walk","text":"步行至地鐵東西線「二条城前站」","mins":5},{"type":"train","text":"地鐵東西線轉烏丸線返回京都站","mins":14},{"type":"walk","text":"步行前往麵屋本家第一旭","mins":6}]},"evt-d1-7->evt-d1-8":{"mode":"walk","durationMinutes":12,"costJpy":0,"steps":[{"type":"walk","text":"穿過京都站八條口自由通路步行至 AEON MALL KYOTO","mins":12}]},"evt-d1-8->evt-d1-9":{"mode":"walk","durationMinutes":3,"costJpy":0,"steps":[{"type":"walk","text":"從 AEON MALL 過馬路步行回 VIA INN 京都八條口","mins":3}]},"evt-d2-1->evt-d2-2":{"mode":"train","durationMinutes":25,"costJpy":550,"steps":[{"type":"walk","text":"從 teamLab 步行至地鐵京都站","mins":11},{"type":"train","text":"地鐵烏丸線 京都站 → 烏丸御池站（全團估算）","mins":6},{"type":"walk","text":"步行前往 SMART CAFÉ","mins":8}]},"evt-d2-3->evt-d2-ot":{"mode":"walk","durationMinutes":6,"costJpy":0,"steps":[{"type":"walk","text":"沿河原町通向南純步行前往 Onitsuka Tiger 京都店","mins":6}]},"evt-d2-ot->evt-d2-nishiki":{"mode":"walk","durationMinutes":4,"costJpy":0,"steps":[{"type":"walk","text":"從鬼塚虎京都店向西純步行至錦市場入口","mins":4}]},"evt-d2-nishiki->evt-d2-4":{"mode":"walk","durationMinutes":6,"costJpy":0,"steps":[{"type":"walk","text":"從錦市場步行前往 FUDO","mins":6}]},"evt-d2-5->evt-d2-6":{"mode":"train","durationMinutes":18,"costJpy":550,"steps":[{"type":"walk","text":"步行至地鐵四條站","mins":6},{"type":"train","text":"地鐵烏丸線 四條站 → 京都站","mins":4},{"type":"walk","text":"京都站八條口步行回飯店","mins":8}]},"evt-d3-4->evt-d3-5":{"mode":"walk","durationMinutes":4,"costJpy":0,"steps":[{"type":"walk","text":"沿新京極・寺町通純步行前往 ANIMATE","mins":4}]},"evt-d3-6->evt-d3-7":{"mode":"train","durationMinutes":20,"costJpy":550,"steps":[{"type":"walk","text":"步行至地鐵四條站","mins":8},{"type":"train","text":"地鐵烏丸線 四條站 → 京都站","mins":4},{"type":"walk","text":"八條口步行回飯店","mins":8}]}},"packingList":[{"id":"pk-1","category":"lodging","title":"護照正本（1大 1青少年 1小學生）","qty":3,"note":"確認效期 6 個月以上，KIDDY LAND／機場退稅必備","checked":true},{"id":"pk-2","category":"transport","title":"Visit Japan Web QR Code 截圖","qty":3,"note":"入境審查與海關申報預先填好","checked":false},{"id":"pk-3","category":"transport","title":"ICOCA / Suica 交通卡（含小學生兒童卡）","qty":3,"note":"關西機場綠色窗口購買兒童卡享半價","checked":false},{"id":"pk-4","category":"lodging","title":"日幣現金＆海外高回饋信用卡","qty":1,"note":"御金神社洗錢祈福、本家第一旭、麵屋豬一需用現金","checked":true},{"id":"pk-5","category":"attraction","title":"發熱衣、保暖中層與防風羽絨外套","qty":3,"note":"12月中旬京都約 3°C–11°C，早晚寒意明顯","checked":false},{"id":"pk-6","category":"attraction","title":"好走防滑運動鞋＆厚襪子","qty":3,"note":"teamLab 展區與寺廟參拜方便穿脫步行","checked":false},{"id":"pk-7","category":"dining","title":"保溫水壺＆兒童常備腸胃感冒藥","qty":2,"note":"甜點巡禮搭配溫水更舒服","checked":false},{"id":"pk-8","category":"transport","title":"行動電源＆日本上網 eSIM / Wi-Fi機","qty":2,"note":"查詢市巴士時刻與 Google 地圖導航","checked":true}]}</script>
+  <script>
+    // 唯讀的每日行程頁：資料跟 index.html 同一份 Google 試算表，在 index.html 修改後這裡會跟著更新。
+    const SYNC_URL = 'https://script.google.com/macros/s/AKfycbz_S4niPkZUB5Uga80Z7mGAPiA4kkJvfHpUYjdXDauqMSY6AFgVu-z7NEXlUAmUAajc2Q/exec';
+    const KEY_STORAGE = 'kyoto_sync_key'; // 跟 index.html 共用，用同步連結開過任一頁就有
+    const CACHE_STORAGE = 'kyoto_day_cache';
+    const CAT_COLOR = {
+      attraction: 'var(--c-attraction)',
+      dining: 'var(--c-dining)',
+      lodging: 'var(--c-lodging)',
+      transport: 'var(--c-transport)',
+    };
+
+    const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+    const set = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+    const toTime = (n) => `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+
+    const hashKey = (location.hash.match(/k=([A-Za-z0-9]+)/) || [])[1];
+    if (hashKey) set(KEY_STORAGE, hashKey);
+    const key = hashKey || get(KEY_STORAGE);
+
+    let trip = null;
+    let selected = null;
+    try { trip = JSON.parse(get(CACHE_STORAGE)).trip; } catch {}
+    if (!trip) trip = JSON.parse(document.getElementById('fallback').textContent);
+
+    function pickInitialDay() {
+      const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+      return trip.days.some((d) => d.date === today) ? today : trip.days[0].date;
+    }
+
+    // 地址去掉括號裡的補充說明；只寫到「祇園周邊」這種沒門牌的，改用店名搜尋
+    function place(evt) {
+      const addr = (evt.address || '').split(/[（(／]/)[0].trim();
+      const name = evt.title.split(/[（(]/)[0].trim();
+      return /\d/.test(addr) || (addr && evt.category === 'transport') ? addr : `${name} 京都`;
+    }
+    const searchUrl = (evt) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place(evt))}`;
+
+    function distKm(a, b) {
+      if (!a.lat || !b.lat) return null;
+      const r = Math.PI / 180;
+      const x = (b.lng - a.lng) * r * Math.cos(((a.lat + b.lat) / 2) * r);
+      const y = (b.lat - a.lat) * r;
+      return 6371 * Math.sqrt(x * x + y * y);
+    }
+
+    // 兩個行程之間：搭車／搭機的行程本身就是移動，不另外給導航
+    function legHtml(from, to) {
+      const ride = (e) => e.category === 'transport' && e.title.includes('→');
+      if (ride(from) || ride(to)) return '';
+      const d = distKm(from, to);
+      const walk = d != null && d <= 1.2;
+      const label = d == null ? '' : walk ? `🚶 步行約 ${Math.max(3, Math.round(d * 14))} 分鐘` : `🚃 約 ${d.toFixed(1)} 公里`;
+      const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(place(from))}&destination=${encodeURIComponent(place(to))}&travelmode=${walk ? 'walking' : 'transit'}`;
+      return `<div class="leg"><span>${label}</span><a href="${url}" target="_blank" rel="noopener">導航 ↗</a></div>`;
+    }
+
+    function itemHtml(evt) {
+      const end = toTime(toMin(evt.startTime) + (Number(evt.durationMinutes) || 0));
+      const cost = evt.cost
+        ? `${evt.currency === 'TWD' ? 'NT$' : '¥'}${Number(evt.cost).toLocaleString()} `
+        : '';
+      const notes = [
+        evt.notes ? `<p>${esc(evt.notes)}</p>` : '',
+        cost || evt.costNote ? `<p class="cost">💰 ${cost}${esc(evt.costNote || '')}</p>` : '',
+        evt.officialUrl ? `<p><a href="${esc(evt.officialUrl)}" target="_blank" rel="noopener">官方網站 ↗</a></p>` : '',
+      ].join('');
+      const name = notes
+        ? `<details><summary class="name">${esc(evt.title)}<span class="more">▾ 說明</span></summary><div class="notes">${notes}</div></details>`
+        : `<p class="name">${esc(evt.title)}</p>`;
+      // 「京都市…町385（營業時間…）」拆成地址連結＋灰色補充
+      const [, main, extra] = (evt.address || '').match(/^([^（(]*)[（(]?(.*?)[）)]?$/) || [];
+      const addr = evt.address
+        ? `<a class="addr" href="${searchUrl(evt)}" target="_blank" rel="noopener">📍 ${esc(main.trim() || evt.address)} ↗</a>${
+            extra ? `<span class="addr-note">${esc(extra)}</span>` : ''
+          }`
+        : '';
+      return `
+        <div class="item">
+          <div class="time"><b>${esc(evt.startTime)}</b><span>${end}</span></div>
+          <div class="card" style="--c:${CAT_COLOR[evt.category] || 'var(--line)'}">${name}${addr}</div>
+        </div>`;
+    }
+
+    function render() {
+      if (!trip.days.some((d) => d.date === selected)) selected = pickInitialDay();
+      const day = trip.days.find((d) => d.date === selected);
+      document.getElementById('title').textContent = trip.meta?.title || '京都每日行程';
+
+      const tabs = document.getElementById('tabs');
+      tabs.style.gridTemplateColumns = `repeat(${trip.days.length}, minmax(0, 1fr))`;
+      tabs.innerHTML = trip.days
+        .map((d) => `<button type="button" class="tab${d.date === selected ? ' on' : ''}" data-date="${d.date}">
+            <b>${d.date.slice(5).replace('-', '/')}</b><span>${esc(d.weekday)}</span></button>`)
+        .join('');
+
+      const evts = trip.events
+        .filter((e) => e.date === selected)
+        .sort((a, b) => toMin(a.startTime) - toMin(b.startTime));
+      const list = evts.map((e, i) => itemHtml(e) + (i < evts.length - 1 ? legHtml(e, evts[i + 1]) : '')).join('');
+
+      document.getElementById('main').innerHTML = `
+        <p class="theme">Day ${day.dayNum}・${esc(day.theme)}</p>
+        ${list || '<p class="empty">這天還沒有行程</p>'}
+        <p class="foot">點行程名稱看說明，點地址開 Google 地圖<br>
+          要修改行程請到 <a href="./${key ? '#k=' + key : ''}">完整版網頁</a></p>`;
+    }
+
+    document.getElementById('tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab');
+      if (!btn) return;
+      selected = btn.dataset.date;
+      render();
+      window.scrollTo(0, 0);
+    });
+
+    function setStatus(msg) { document.getElementById('status').textContent = msg; }
+
+    async function refresh() {
+      if (!key) { setStatus('離線版本'); return; }
+      try {
+        const res = await (await fetch(SYNC_URL + '?k=' + encodeURIComponent(key))).json();
+        if (!res.ok || !res.trip) { setStatus(res.err === 'key' ? '同步密碼不對' : '離線版本'); return; }
+        const changed = JSON.stringify(res.trip) !== JSON.stringify(trip);
+        trip = res.trip;
+        set(CACHE_STORAGE, JSON.stringify({ trip, t: res.t }));
+        setStatus('已更新 ' + new Date().toTimeString().slice(0, 5));
+        if (changed) render();
+      } catch {
+        setStatus('沒有網路，顯示上次的資料');
+      }
+    }
+
+    selected = pickInitialDay();
+    render();
+    refresh();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refresh();
+    });
+  </script>
+</body>
+</html>
